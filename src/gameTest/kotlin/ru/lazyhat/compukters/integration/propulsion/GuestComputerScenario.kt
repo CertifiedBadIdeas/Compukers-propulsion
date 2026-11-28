@@ -172,11 +172,12 @@ internal class GuestComputerScenario(
         sequence.thenWaitUntil {
             if (compiling) {
                 helper.assertTrue(System.nanoTime() <= deadlineNanos, "Guest compilation exceeded 60 seconds; $lastObservation")
-                // GameTest ticks are unpaced; allow the external compiler wall time without exhausting the tick budget.
-                if (computer.runtimeState == ProgramComputerState.WaitingForCompiler) {
-                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1))
-                }
             }
+            // Boot and compilation run off-thread. The expected prompt can only be ready
+            // when the Guest is waiting for input, after the bootstrap mailbox is available.
+            val runtime = computer.runtimeState
+            if (runtime != ProgramComputerState.WaitingForInput) LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1))
+            helper.assertTrue(runtime == ProgramComputerState.WaitingForInput, "expected $expected; state=$runtime; $lastObservation")
             if (snapshot == null) snapshot = computer.terminalFullStateAsync()
             helper.assertTrue(snapshot!!.isDone, "terminal snapshot is pending; expected $expected; $lastObservation")
             val state = snapshot!!.join()
